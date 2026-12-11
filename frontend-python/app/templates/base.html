@@ -1,0 +1,504 @@
+<!DOCTYPE html>
+<html lang="{{ lang|default('ro') }}">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="theme-color" content="#0D1B35">
+<meta name="description" content="ULBS BCETD — Asistent Academic Universitatea Lucian Blaga din Sibiu">
+<meta name="robots" content="noindex, nofollow">
+<title>{% block title %}ULBS BCETD{% endblock %}</title>
+
+<!-- Favicon SVG inline via data URI -->
+<link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%230D1B35'/%3E%3Ctext x='16' y='22' font-family='sans-serif' font-weight='900' font-size='14' text-anchor='middle' fill='%23C9AD5A'%3EUB%3C/text%3E%3C/svg%3E">
+
+<!-- Fonts: Syne (display) + DM Sans (body) + JetBrains Mono -->
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Syne:wght@400;500;600;700;800&family=DM+Sans:ital,opsz,wght@0,9..40,300;0,9..40,400;0,9..40,500;0,9..40,600;1,9..40,400&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+
+<!-- Global base styles -->
+<style>
+:root {
+  --navy:         #0D1B35;
+  --navy-mid:     #152343;
+  --navy-surface: #1C2E52;
+  --blue:         #1D6FE8;
+  --blue-bright:  #4A9DFF;
+  --gold:         #C9AD5A;
+  --gold-bright:  #F0D07A;
+  --coral:        #E8612D;
+  --mint:         #2EC490;
+  --cream:        #F6F4EE;
+  --white:        #FFFFFF;
+  --g50:          #F2F0EA;
+  --g100:         #E4E2DA;
+  --g200:         #CCCAC0;
+  --g400:         #9A9890;
+  --g600:         #6A6860;
+  --g800:         #2E2D28;
+  --font:         'DM Sans', -apple-system, BlinkMacSystemFont, sans-serif;
+  --font-display: 'Syne', sans-serif;
+  --font-mono:    'JetBrains Mono', monospace;
+  --r-sm: 10px; --r: 16px; --r-lg: 20px; --r-xl: 28px; --r-full: 9999px;
+  --shadow-sm: 0 2px 8px rgba(13,27,53,0.07);
+  --shadow-md: 0 6px 24px rgba(13,27,53,0.11);
+  --shadow-lg: 0 16px 48px rgba(13,27,53,0.16);
+}
+*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+html { -webkit-text-size-adjust: 100%; scroll-behavior: smooth; }
+body { font-family: var(--font); -webkit-font-smoothing: antialiased; -moz-osx-font-smoothing: grayscale; }
+::selection { background: rgba(29,111,232,0.18); color: var(--navy); }
+::-webkit-scrollbar { width: 5px; height: 5px; }
+::-webkit-scrollbar-track { background: transparent; }
+::-webkit-scrollbar-thumb { background: var(--g200); border-radius: var(--r-full); }
+::-webkit-scrollbar-thumb:hover { background: var(--g400); }
+
+/* ══════════════════════════════════════════════════════════════
+   LIGHT THEME — applied when data-theme="light" is set on <html>
+   ══════════════════════════════════════════════════════════════ */
+
+html[data-theme="light"] {
+  --navy: #FFFFFF;
+  --navy-mid: #F4F1EA;
+  --navy-light: #E8E4D8;
+  --white: #0D1B35;
+  --cream: #F9F7F1;
+  --gold: #8E6F22;
+  --gold-bright: #A37D1F;
+  --blue: #1556C0;
+  --mint: #0F9B6E;
+  --coral: #C44A1C;
+  --purple: #6B3FCF;
+  --g100: #DAD7D0;
+  --g400: #6F6D67;
+  --g700: #2B2A26;
+  --g900: #0D0C0A;
+}
+
+/* ── Header (light) ────────────────────────────────────────── */
+html[data-theme="light"] .header {
+  background: #FFFFFF;
+  border-bottom: 1px solid var(--g100);
+  color: var(--g900);
+}
+
+html[data-theme="light"] .header-title,
+html[data-theme="light"] .header-subtitle {
+  color: var(--g900);
+}
+
+html[data-theme="light"] .header-status span {
+  color: var(--g700);
+}
+
+html[data-theme="light"] .btn-icon,
+html[data-theme="light"] .btn-toggle-sidebar {
+  background: rgba(13,27,53,0.05);
+  border-color: rgba(13,27,53,0.12);
+  color: var(--g900);
+}
+
+html[data-theme="light"] .btn-icon:hover,
+html[data-theme="light"] .btn-toggle-sidebar:hover {
+  background: rgba(13,27,53,0.08);
+  border-color: var(--gold);
+}
+
+html[data-theme="light"] .btn-clear {
+  background: var(--gold);
+  color: #FFFFFF;
+}
+
+html[data-theme="light"] .btn-clear:hover {
+  background: var(--gold-bright);
+}
+
+/* ══════════════════════════════════════════════════════════════
+   SIDEBAR LIGHT MODE — light cream background with dark text
+   ══════════════════════════════════════════════════════════════ */
+
+html[data-theme="light"] .history-sidebar {
+  background: #F9F7F1;
+  border-right: 1px solid #DAD7D0;
+  color: var(--g900);
+  box-shadow: 4px 0 32px rgba(13,27,53,0.08);
+}
+
+html[data-theme="light"] .sidebar-header {
+  border-bottom: 1px solid rgba(13,27,53,0.08);
+}
+
+html[data-theme="light"] .sidebar-title {
+  color: var(--g900);
+}
+
+html[data-theme="light"] .sidebar-close {
+  color: var(--g400);
+}
+
+html[data-theme="light"] .sidebar-close:hover {
+  color: var(--g900);
+  background: rgba(13,27,53,0.06);
+}
+
+html[data-theme="light"] .sidebar-search {
+  border-bottom: 1px solid rgba(13,27,53,0.06);
+}
+
+html[data-theme="light"] .sidebar-search input {
+  background: #FFFFFF;
+  border: 1px solid var(--g100);
+  color: var(--g900);
+}
+
+html[data-theme="light"] .sidebar-search input::placeholder {
+  color: var(--g400);
+}
+
+html[data-theme="light"] .sidebar-search input:focus {
+  border-color: var(--gold);
+  background: #FFFFFF;
+}
+
+html[data-theme="light"] .sidebar-search-icon {
+  color: var(--g400);
+}
+
+html[data-theme="light"] .sidebar-list::-webkit-scrollbar-thumb {
+  background: rgba(13,27,53,0.15);
+}
+
+html[data-theme="light"] .sidebar-empty {
+  color: var(--g400);
+}
+
+/* Sidebar items in light mode */
+html[data-theme="light"] .sidebar-item {
+  background: #FFFFFF;
+  border: 1px solid var(--g100);
+}
+
+html[data-theme="light"] .sidebar-item:hover {
+  background: #FFFFFF;
+  border-color: var(--gold);
+  box-shadow: 0 2px 8px rgba(13,27,53,0.08);
+}
+
+html[data-theme="light"] .sidebar-item-date {
+  color: var(--gold);
+}
+
+html[data-theme="light"] .sidebar-item-count {
+  color: var(--g400);
+  background: rgba(13,27,53,0.05);
+}
+
+html[data-theme="light"] .sidebar-item-preview {
+  color: var(--g900);
+}
+
+html[data-theme="light"] .sidebar-item-delete {
+  color: var(--g400);
+}
+
+html[data-theme="light"] .sidebar-item-delete:hover {
+  color: var(--coral);
+  background: rgba(196,74,28,0.1);
+}
+
+/* ══════════════════════════════════════════════════════════════
+   CHAT AREA LIGHT MODE
+   ══════════════════════════════════════════════════════════════ */
+
+html[data-theme="light"] body {
+  background: var(--cream);
+  color: var(--g900);
+}
+
+html[data-theme="light"] .chat-container {
+  background: var(--cream);
+}
+
+/* USER MESSAGES — light cream background with dark text */
+html[data-theme="light"] .message.user .msg-body {
+  background: #FFFFFF;
+  color: var(--g900);
+  border: 1px solid var(--g100);
+  box-shadow: 0 1px 3px rgba(13,27,53,0.04);
+}
+
+/* Ensure all text inside user bubble is dark (including bold/strong) */
+html[data-theme="light"] .message.user .msg-body,
+html[data-theme="light"] .message.user .msg-body * {
+  color: var(--g900) !important;
+}
+
+html[data-theme="light"] .message.user .msg-body strong,
+html[data-theme="light"] .message.user .msg-body b {
+  color: var(--g900) !important;
+  font-weight: 700;
+}
+
+html[data-theme="light"] .message.user .msg-body a {
+  color: var(--blue) !important;
+}
+
+/* BOT MESSAGES — white background with dark text */
+html[data-theme="light"] .message.bot .msg-body {
+  background: #FFFFFF;
+  color: var(--g900);
+  border: 1px solid var(--g100);
+  box-shadow: 0 1px 3px rgba(13,27,53,0.04);
+}
+
+html[data-theme="light"] .message.bot .msg-body,
+html[data-theme="light"] .message.bot .msg-body * {
+  color: var(--g900);
+}
+
+html[data-theme="light"] .message.bot .msg-body strong,
+html[data-theme="light"] .message.bot .msg-body b {
+  color: var(--g900) !important;
+  font-weight: 700;
+}
+
+html[data-theme="light"] .message.bot .msg-body em,
+html[data-theme="light"] .message.bot .msg-body i {
+  color: var(--g700);
+}
+
+html[data-theme="light"] .message.bot .msg-body code {
+  background: rgba(13,27,53,0.06);
+  color: var(--coral);
+  padding: 1px 5px;
+  border-radius: 3px;
+  font-size: 0.92em;
+}
+
+html[data-theme="light"] .message.bot .msg-body pre {
+  background: var(--cream);
+  border: 1px solid var(--g100);
+  color: var(--g900);
+}
+
+html[data-theme="light"] .message.bot .msg-body pre code {
+  background: transparent;
+  color: var(--g900);
+}
+
+html[data-theme="light"] .message.bot .msg-body a {
+  color: var(--blue);
+}
+
+html[data-theme="light"] .message.bot .msg-body ul,
+html[data-theme="light"] .message.bot .msg-body ol,
+html[data-theme="light"] .message.bot .msg-body li,
+html[data-theme="light"] .message.bot .msg-body p {
+  color: var(--g900);
+}
+
+/* Avatar */
+html[data-theme="light"] .msg-avatar {
+  background: linear-gradient(135deg, var(--gold), var(--gold-bright));
+  color: #FFFFFF;
+}
+
+html[data-theme="light"] .message.user .msg-avatar {
+  background: #1C2E52;
+  color: #FFFFFF;
+}
+
+/* Sources block in messages */
+html[data-theme="light"] .msg-sources {
+  border-top: 1px solid var(--g100);
+}
+
+html[data-theme="light"] .msg-sources-label {
+  color: var(--g400);
+}
+
+html[data-theme="light"] .source-link {
+  background: var(--cream);
+  border: 1px solid var(--g100);
+  color: var(--blue);
+}
+
+html[data-theme="light"] .source-link:hover {
+  background: #FFFFFF;
+  border-color: var(--blue);
+}
+
+html[data-theme="light"] .source-link-label {
+  color: var(--blue);
+}
+
+html[data-theme="light"] .source-tag {
+  background: var(--cream);
+  color: var(--g700);
+  border: 1px solid var(--g100);
+}
+
+/* ══════════════════════════════════════════════════════════════
+   INPUT AREA LIGHT MODE
+   ══════════════════════════════════════════════════════════════ */
+
+html[data-theme="light"] .input-area {
+  background: var(--cream);
+  border-top: 1px solid var(--g100);
+}
+
+html[data-theme="light"] .input-wrapper {
+  background: #FFFFFF;
+  border: 1px solid var(--g100);
+}
+
+html[data-theme="light"] .input-wrapper:focus-within {
+  border-color: var(--gold);
+}
+
+html[data-theme="light"] #query-input {
+  color: var(--g900);
+  background: transparent;
+}
+
+html[data-theme="light"] #query-input::placeholder {
+  color: var(--g400);
+}
+
+html[data-theme="light"] .input-footer {
+  color: var(--g400);
+}
+
+html[data-theme="light"] .char-count {
+  color: var(--g400);
+}
+
+/* ══════════════════════════════════════════════════════════════
+   WELCOME SCREEN LIGHT MODE
+   ══════════════════════════════════════════════════════════════ */
+
+html[data-theme="light"] .welcome h2 {
+  color: var(--g900);
+}
+
+html[data-theme="light"] .welcome p {
+  color: var(--g700);
+}
+
+html[data-theme="light"] .suggestion-chip {
+  background: #FFFFFF;
+  border: 1px solid var(--g100);
+  color: var(--g900);
+}
+
+html[data-theme="light"] .suggestion-chip:hover {
+  border-color: var(--gold);
+  background: var(--cream);
+  color: var(--g900);
+}
+
+html[data-theme="light"] .suggestion-chip span {
+  color: var(--g900);
+}
+
+/* ══════════════════════════════════════════════════════════════
+   MESSAGE ACTIONS LIGHT MODE
+   ══════════════════════════════════════════════════════════════ */
+
+html[data-theme="light"] .msg-actions {
+  border-top-color: var(--g100);
+}
+
+html[data-theme="light"] .msg-action-btn {
+  color: var(--g700);
+}
+
+html[data-theme="light"] .msg-action-btn:hover {
+  background: var(--cream);
+  border-color: var(--g100);
+  color: var(--g900);
+}
+
+html[data-theme="light"] .msg-timestamp {
+  color: var(--g400);
+}
+
+/* ══════════════════════════════════════════════════════════════
+   TYPING INDICATOR LIGHT MODE
+   ══════════════════════════════════════════════════════════════ */
+
+html[data-theme="light"] .typing-indicator {
+  background: transparent;
+}
+
+html[data-theme="light"] .typing-dots span {
+  background: var(--gold);
+}
+
+/* ══════════════════════════════════════════════════════════════
+   TOAST NOTIFICATIONS LIGHT MODE
+   ══════════════════════════════════════════════════════════════ */
+
+html[data-theme="light"] .toast {
+  background: var(--g900);
+  color: #FFFFFF;
+  box-shadow: 0 8px 32px rgba(13,27,53,0.15);
+}
+
+/* ══════════════════════════════════════════════════════════════
+   CONTEXTUAL SUGGESTIONS LIGHT MODE
+   ══════════════════════════════════════════════════════════════ */
+
+html[data-theme="light"] .contextual-suggestions {
+  background: linear-gradient(135deg, rgba(142,111,34,0.08), rgba(15,155,110,0.05));
+  border-color: rgba(142,111,34,0.25);
+}
+
+html[data-theme="light"] .contextual-suggestions-label {
+  color: var(--gold);
+}
+
+html[data-theme="light"] .contextual-chip {
+  background: #FFFFFF;
+  border: 1px solid var(--g100);
+  color: var(--g900);
+}
+
+html[data-theme="light"] .contextual-chip:hover {
+  background: var(--gold);
+  color: #FFFFFF;
+  border-color: var(--gold);
+}
+
+/* ══════════════════════════════════════════════════════════════
+   SIDEBAR BACKDROP LIGHT MODE
+   ══════════════════════════════════════════════════════════════ */
+
+html[data-theme="light"] .sidebar-backdrop {
+  background: rgba(13,27,53,0.2);
+}
+
+/* ══════════════════════════════════════════════════════════════
+   SMOOTH TRANSITIONS
+   ══════════════════════════════════════════════════════════════ */
+
+html, body, .header, .chat-container, .input-area, .msg-body, .suggestion-chip,
+.input-wrapper, .btn-icon, .btn-toggle-sidebar, .btn-clear, .msg-action-btn,
+.history-sidebar, .sidebar-item, .sidebar-search input, .contextual-chip {
+  transition: background-color 0.25s ease, color 0.25s ease, border-color 0.25s ease, box-shadow 0.25s ease;
+}
+
+/* Theme toggle button states */
+.btn-theme .icon-sun { display: none; }
+.btn-theme .icon-moon { display: block; }
+html[data-theme="light"] .btn-theme .icon-sun { display: block; }
+html[data-theme="light"] .btn-theme .icon-moon { display: none; }
+</style>
+
+{% block head_extra %}{% endblock %}
+</head>
+<body>
+{% block body %}{% endblock %}
+{% block scripts %}{% endblock %}
+</body>
+</html>

@@ -1,0 +1,130 @@
+{% extends "base.html" %}
+
+{% block title %}ULBS Asistent Academic — CHATBOT BCETD{% endblock %}
+
+{% block head_extra %}
+<link rel="stylesheet" href="{{ url_for('static', filename='css/chat.css') }}">
+<script>
+  // Apply theme BEFORE the page renders to avoid flash of wrong theme
+  (function() {
+    var stored = localStorage.getItem("bcetd_theme");
+    var theme = stored || "light";
+    document.documentElement.setAttribute("data-theme", theme);
+  })();
+</script>
+{% endblock %}
+
+{% block body %}
+
+<!-- ══════════════════════════════════════════════
+     Sidebar — Conversation history archive
+     ══════════════════════════════════════════════ -->
+<aside class="history-sidebar" id="history-sidebar">
+  <div class="sidebar-header">
+    <div class="sidebar-title">Conversații salvate</div>
+    <button class="sidebar-close" onclick="toggleSidebar()" title="Închide" aria-label="Închide sidebar">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5">
+        <path d="M18 6L6 18M6 6l12 12"/>
+      </svg>
+    </button>
+  </div>
+  <div class="sidebar-search">
+    <input type="text" id="sidebar-search-input" placeholder="Caută în conversații..." oninput="filterArchives(this.value)">
+    <svg class="sidebar-search-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+      <circle cx="11" cy="11" r="8"/>
+      <path d="M21 21l-4.35-4.35"/>
+    </svg>
+  </div>
+  <div class="sidebar-list" id="sidebar-list">
+    <div class="sidebar-empty">Niciun chat salvat încă.</div>
+  </div>
+</aside>
+
+<!-- Header -->
+<header class="header">
+  <button class="btn-toggle-sidebar" onclick="toggleSidebar()" title="Conversații salvate" aria-label="Conversații salvate">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+      <path d="M3 12h18M3 6h18M3 18h18"/>
+    </svg>
+    <span class="badge" id="sidebar-badge" style="display:none">0</span>
+  </button>
+  <div class="header-logo">UB</div>
+  <div class="header-text">
+    <div class="header-title">ULBS Asistent Academic</div>
+    <div class="header-subtitle">Universitatea Lucian Blaga din Sibiu</div>
+  </div>
+  <div class="header-status">
+    <div class="status-dot"></div>
+    <span>Online</span>
+  </div>
+  <button class="btn-icon btn-theme" onclick="toggleTheme()" title="Schimbă tema (light/dark)" aria-label="Schimbă tema">
+    <svg class="icon-moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+      <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/>
+    </svg>
+    <svg class="icon-sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+      <circle cx="12" cy="12" r="5"/>
+      <path d="M12 1v2M12 21v2M4.22 4.22l1.42 1.42M18.36 18.36l1.42 1.42M1 12h2M21 12h2M4.22 19.78l1.42-1.42M18.36 5.64l1.42-1.42"/>
+    </svg>
+  </button>
+  <button class="btn-icon" onclick="exportConversation()" title="Exportă conversația" aria-label="Exportă conversația">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+      <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M7 10l5 5 5-5M12 15V3"/>
+    </svg>
+  </button>
+  <button class="btn-clear" onclick="clearChat()" title="Conversație nouă">Conversație nouă</button>
+</header>
+
+<!-- Chat messages -->
+<div class="chat-container" id="chat-container">
+  <div class="chat-inner" id="chat-inner">
+
+    <!-- Welcome screen -->
+    <div class="welcome" id="welcome-screen">
+      <div class="welcome-icon">🎓</div>
+      <h2>Bine ai venit!</h2>
+      <p>Sunt asistentul academic al ULBS. Pot raspunde la intrebari despre cursuri,
+         examene, inscrieri, taxe, si alte informatii din documentele universitare oficiale.</p>
+      <div class="suggestions" id="welcome-suggestions">
+        {% for suggestion in suggestions %}
+        <button class="suggestion-chip default-suggestion" onclick="askSuggestion(this)" data-default="{{ suggestion }}"><span>{{ suggestion }}</span></button>
+        {% endfor %}
+      </div>
+    </div>
+
+    <!-- Typing indicator -->
+    <div class="typing-indicator" id="typing-indicator">
+      <div class="msg-avatar" style="background:linear-gradient(135deg,var(--gold),var(--gold-bright));color:var(--navy);">UB</div>
+      <div class="typing-dots"><span></span><span></span><span></span></div>
+    </div>
+
+  </div>
+</div>
+
+<!-- Toast notifications -->
+<div id="toast-container" class="toast-container"></div>
+
+<!-- Input area -->
+<div class="input-area">
+  <div class="input-inner">
+    <div class="input-wrapper">
+      <textarea id="query-input"
+        placeholder="Scrie o intrebare... / Ask a question..."
+        rows="1" maxlength="500"
+        onkeydown="handleKeydown(event)"
+        oninput="autoResize(this); updateCharCount()"></textarea>
+      <span class="char-count" id="char-count"></span>
+    </div>
+    <button id="send-btn" onclick="sendMessage()" disabled aria-label="Trimite mesaj">
+      <svg viewBox="0 0 24 24"><path d="M2.01 21L23 12 2.01 3 2 10l15 2-15 2z"/></svg>
+    </button>
+  </div>
+  <div class="input-footer">
+    Asistentul raspunde exclusiv din documentele oficiale ULBS. Nu stocheaza date personale.
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script src="https://cdnjs.cloudflare.com/ajax/libs/marked/12.0.1/marked.min.js"></script>
+<script src="{{ url_for('static', filename='js/chat.js') }}"></script>
+{% endblock %}

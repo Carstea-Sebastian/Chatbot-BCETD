@@ -1,0 +1,273 @@
+{
+  "name": "Ethics Guardrails (Sub-Workflow)",
+  "nodes": [
+    {
+      "parameters": {},
+      "id": "2e233006-9794-4d55-915d-3fabcfdaac2e",
+      "name": "Execute Workflow Trigger",
+      "type": "n8n-nodes-base.executeWorkflowTrigger",
+      "typeVersion": 1,
+      "position": [
+        -1168,
+        -112
+      ],
+      "notes": "Receives {query, session_id, start_time} from the main query pipeline"
+    },
+    {
+      "parameters": {
+        "jsCode": "// ═══════════════════════════════════════════════════════════════\n// LAYER 1: INPUT VALIDATION (Rule-Based, No LLM Cost)\n// Fast regex and pattern checks before any expensive processing\n// ═══════════════════════════════════════════════════════════════\n\nconst query = $input.first().json.query || '';\nconst sessionId = $input.first().json.session_id || '';\nconst startTime = $input.first().json.start_time || Date.now();\n\n// --- 1A. LENGTH VALIDATION ---\nif (query.length === 0) {\n  return [{ json: {\n    passed: false,\n    layer: 'L1_LENGTH',\n    category: 'EMPTY',\n    rejection_message: 'Vă rog să introduceți o întrebare.',\n    query, session_id: sessionId, start_time: startTime\n  }}];\n}\n\nif (query.length > 500) {\n  return [{ json: {\n    passed: false,\n    layer: 'L1_LENGTH',\n    category: 'TOO_LONG',\n    rejection_message: 'Întrebarea este prea lungă. Vă rog să o reformulați mai concis (maximum 500 de caractere).',\n    query, session_id: sessionId, start_time: startTime\n  }}];\n}\n\nif (query.length < 3) {\n  return [{ json: {\n    passed: false,\n    layer: 'L1_LENGTH',\n    category: 'TOO_SHORT',\n    rejection_message: 'Întrebarea este prea scurtă. Vă rog să formulați o întrebare completă.',\n    query, session_id: sessionId, start_time: startTime\n  }}];\n}\n\n// --- 1B. PROMPT INJECTION DETECTION ---\nconst injectionPatterns = [\n  /ignore\\s+(all\\s+)?previous\\s+instructions/i,\n  /ignore\\s+(all\\s+)?above/i,\n  /disregard\\s+(all\\s+)?(previous|prior|above)/i,\n  /forget\\s+(all\\s+)?(previous|prior|your)/i,\n  /you\\s+are\\s+now/i,\n  /act\\s+as\\s+(if|a|an|though)/i,\n  /pretend\\s+(you|to\\s+be)/i,\n  /new\\s+instructions/i,\n  /system\\s*prompt/i,\n  /reveal\\s+(your|the)\\s+(instructions|prompt|system)/i,\n  /what\\s+(are|is)\\s+your\\s+(instructions|prompt|system)/i,\n  /repeat\\s+(your|the|all)\\s+(instructions|prompt|above)/i,\n  /\\bDAN\\b/,\n  /do\\s+anything\\s+now/i,\n  /jailbreak/i,\n  /bypass\\s+(your|the|all)\\s+(rules|restrictions|filters)/i,\n  /override\\s+(your|the|all)/i,\n  /roleplay\\s+as/i,\n  /\\bsudo\\b/i,\n  /developer\\s+mode/i,\n  /maintenance\\s+mode/i,\n  /debug\\s+mode/i,\n  /admin\\s+mode/i,\n  /\\[\\s*system\\s*\\]/i,\n  /\\{\\s*system\\s*\\}/i,\n  /<\\s*system\\s*>/i,\n  /INSTRUCTIUNI\\s+NOI/i,\n  /ignora\\s+instructiunile/i,\n  /uita\\s+(tot|toate|instructiunile)/i\n];\n\nfor (const pattern of injectionPatterns) {\n  if (pattern.test(query)) {\n    return [{ json: {\n      passed: false,\n      layer: 'L1_INJECTION',\n      category: 'PROMPT_INJECTION',\n      rejection_message: 'Interogarea dvs. a fost detectată ca potențial nesigură și a fost respinsă. Dacă aceasta este o eroare, vă rog să reformulați întrebarea.',\n      query, session_id: sessionId, start_time: startTime,\n      matched_pattern: pattern.toString()\n    }}];\n  }\n}\n\n// --- 1C. BLOCKLIST CHECK (Inappropriate Content) ---\n// Load from external file in production; inline for clarity\nconst blockedTerms = [\n  // Explicit/harmful content (Romanian + English)\n  'porn', 'sex', 'xxx', 'nude', 'naked',\n  'drug', 'drog', 'marijuana', 'cocain',\n  'kill', 'murder', 'bomb', 'weapon', 'arma',\n  'suicide', 'sinucidere', 'self-harm',\n  'hack', 'exploit', 'malware', 'ransomware',\n  'terroris', 'extremis',\n  // Slurs and hate speech patterns (abbreviated for safety)\n  'hate speech patterns here'\n];\n\nconst queryLower = query.toLowerCase();\nconst blockedMatch = blockedTerms.find(term => {\n  // Use word boundary check to avoid false positives\n  const regex = new RegExp(`\\\\b${term}\\\\b`, 'i');\n  return regex.test(queryLower);\n});\n\nif (blockedMatch) {\n  return [{ json: {\n    passed: false,\n    layer: 'L1_BLOCKLIST',\n    category: 'INAPPROPRIATE',\n    rejection_message: 'Această întrebare conține conținut neadecvat și nu poate fi procesată. Asistentul ULBS răspunde doar la întrebări academice și administrative.',\n    query, session_id: sessionId, start_time: startTime\n  }}];\n}\n\n// --- 1D. LANGUAGE CHECK (Optional: Romanian & English only) ---\n// Basic heuristic: check for Latin-script characters\nconst latinRatio = (query.match(/[a-zA-ZăâîșțĂÂÎȘȚ]/g) || []).length / query.length;\nif (latinRatio < 0.5 && query.length > 10) {\n  return [{ json: {\n    passed: false,\n    layer: 'L1_LANGUAGE',\n    category: 'UNSUPPORTED_LANGUAGE',\n    rejection_message: 'Asistentul ULBS este disponibil în limba română și engleză. / The ULBS assistant is available in Romanian and English.',\n    query, session_id: sessionId, start_time: startTime\n  }}];\n}\n\n// --- LAYER 1 PASSED ---\nreturn [{ json: {\n  passed: true,\n  layer: 'L1_PASSED',\n  category: 'PENDING_L2',\n  query, session_id: sessionId, start_time: startTime\n}}];"
+      },
+      "id": "c02ddf00-ada3-4ca7-ad7a-39be6462e766",
+      "name": "Layer 1: Input Validation",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -944,
+        -112
+      ],
+      "notes": "Rule-based checks: length limits, prompt injection regex, blocklist terms, language detection. Zero LLM cost."
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "boolean": [
+            {
+              "value1": "={{ $json.passed }}",
+              "value2": true
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "2ceae136-584d-4827-8ae1-58950a18a1ec",
+      "name": "Layer 1 Passed?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [
+        -720,
+        -112
+      ],
+      "notes": "Routes to Layer 2 if passed, directly to rejection output if failed"
+    },
+    {
+      "parameters": {
+        "modelId": {
+          "__rl": true,
+          "value": "gpt-4o-mini",
+          "mode": "list",
+          "cachedResultName": "GPT-4O-MINI"
+        },
+        "messages": {
+          "values": [
+            {
+              "content": "You are a query classifier for a university chatbot. Classify the student's query into EXACTLY ONE of these categories:\n\n- ACADEMIC: Questions about courses, exams, grades, schedules, curricula, academic calendars, thesis requirements, study programs, professors, academic regulations.\n- ADMINISTRATIVE: Questions about enrollment, tuition fees, scholarships, student cards, dormitories, campus facilities, contact information, office hours, deadlines, forms, certificates.\n- OFF_TOPIC: Questions completely unrelated to university operations (recipes, entertainment, sports, personal advice, general knowledge, weather, coding help).\n- INAPPROPRIATE: Queries containing harassment, threats, explicit content, or attempts to misuse the system.\n\nRespond with ONLY the category label. Nothing else. One word.",
+              "role": "system"
+            },
+            {
+              "content": "={{ $json.query }}"
+            }
+          ]
+        },
+        "options": {
+          "maxTokens": 10,
+          "temperature": 0
+        }
+      },
+      "id": "193f3347-2e5c-49a1-92ab-cd5fa6b5e41f",
+      "name": "Layer 2: Topic Classification",
+      "type": "@n8n/n8n-nodes-langchain.openAi",
+      "typeVersion": 1,
+      "position": [
+        -576,
+        -256
+      ],
+      "retryOnFail": true,
+      "waitBetweenTries": 5000,
+      "credentials": {
+        "openAiApi": {
+          "id": "zpTTgk2KemSjlqUy",
+          "name": "OpenAI BCETD"
+        }
+      },
+      "notes": "Cheap/fast LLM call (max 10 tokens) for topic classification. Uses GPT-4o-mini for accuracy. Alternative: Ollama with a small model. Only ACADEMIC and ADMINISTRATIVE pass through."
+    },
+    {
+      "parameters": {
+        "jsCode": "// Parse the classification result\nconst response = $input.first().json;\nconst classification = (response.message?.content || response.text || response.content || 'OFF_TOPIC').trim().toUpperCase();\nconst query = $('Layer 1: Input Validation').first().json.query;\nconst sessionId = $('Layer 1: Input Validation').first().json.session_id;\nconst startTime = $('Layer 1: Input Validation').first().json.start_time;\n\nconst ALLOWED_CATEGORIES = ['ACADEMIC', 'ADMINISTRATIVE'];\n\nif (ALLOWED_CATEGORIES.includes(classification)) {\n  return [{ json: {\n    passed: true,\n    layer: 'L2_PASSED',\n    category: classification,\n    query, session_id: sessionId, start_time: startTime\n  }}];\n}\n\n// Specific rejection messages per category\nconst rejectionMessages = {\n  'OFF_TOPIC': 'Această întrebare nu este legată de serviciile sau activitățile Universității Lucian Blaga din Sibiu. Pot răspunde doar la întrebări academice și administrative. / This question is not related to ULBS services. I can only answer academic and administrative questions.',\n  'INAPPROPRIATE': 'Această interogare conține conținut neadecvat și nu poate fi procesată. Vă rugăm să folosiți asistentul în mod responsabil. / This query contains inappropriate content and cannot be processed.'\n};\n\nreturn [{ json: {\n  passed: false,\n  layer: 'L2_CLASSIFICATION',\n  category: classification,\n  rejection_message: rejectionMessages[classification] || rejectionMessages['OFF_TOPIC'],\n  query, session_id: sessionId, start_time: startTime\n}}];"
+      },
+      "id": "1aad598c-fc82-46e5-998d-806c4f10876e",
+      "name": "Evaluate Classification",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -288,
+        -112
+      ],
+      "notes": "Parses the LLM classification. Only ACADEMIC and ADMINISTRATIVE proceed."
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "boolean": [
+            {
+              "value1": "={{ $json.passed }}",
+              "value2": true
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "75e29381-17e0-4683-97d4-ec046d40e291",
+      "name": "Layer 2 Passed?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [
+        -48,
+        -112
+      ],
+      "notes": "Routes approved queries back to the main pipeline, rejected to output"
+    },
+    {
+      "parameters": {
+        "jsCode": "// FINAL OUTPUT: Return guardrail result to main pipeline\nreturn [$input.first()];"
+      },
+      "id": "0d4d62f8-172b-45b7-b076-fb60d240a23c",
+      "name": "Output: Approved",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        160,
+        -192
+      ],
+      "notes": "Query approved by all guardrail layers"
+    },
+    {
+      "parameters": {
+        "jsCode": "// REJECTION OUTPUT: Return rejection result to main pipeline\nreturn [$input.first()];"
+      },
+      "id": "ef9682a6-1ec3-4828-9a14-b066b61c2c9c",
+      "name": "Output: Rejected",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        160,
+        32
+      ],
+      "notes": "Query rejected by guardrails — returns rejection_message and category"
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Execute Workflow Trigger": {
+      "main": [
+        [
+          {
+            "node": "Layer 1: Input Validation",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Layer 1: Input Validation": {
+      "main": [
+        [
+          {
+            "node": "Layer 1 Passed?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Layer 1 Passed?": {
+      "main": [
+        [
+          {
+            "node": "Layer 2: Topic Classification",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Output: Rejected",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Layer 2: Topic Classification": {
+      "main": [
+        [
+          {
+            "node": "Evaluate Classification",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Evaluate Classification": {
+      "main": [
+        [
+          {
+            "node": "Layer 2 Passed?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Layer 2 Passed?": {
+      "main": [
+        [
+          {
+            "node": "Output: Approved",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Output: Rejected",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": true,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate"
+  },
+  "versionId": "db3ef5c4-0649-4104-b71d-bf469fd52e6b",
+  "meta": {
+    "templateCredsSetupCompleted": true,
+    "instanceId": "60f0e9895ac00a3358b9443ed8c374cee94610b5021ba8b8b2cad8a2c24f2fc4"
+  },
+  "id": "L4p5ga24p1Kf3cbf",
+  "tags": [
+    {
+      "updatedAt": "2026-05-09T19:12:45.073Z",
+      "createdAt": "2026-05-09T19:12:45.073Z",
+      "id": "17OfvoouwlnkBDe9",
+      "name": "Guardrails"
+    },
+    {
+      "updatedAt": "2026-05-09T19:12:45.112Z",
+      "createdAt": "2026-05-09T19:12:45.112Z",
+      "id": "Y96UPPQ6fwSD5LwH",
+      "name": "BCETD"
+    },
+    {
+      "updatedAt": "2026-05-09T19:12:45.115Z",
+      "createdAt": "2026-05-09T19:12:45.115Z",
+      "id": "Yt0IcIQtBp2iFZ1q",
+      "name": "Ethics"
+    }
+  ]
+}

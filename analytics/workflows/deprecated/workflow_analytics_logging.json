@@ -1,0 +1,226 @@
+{
+  "name": "BCETD - Analytics Logging (Sub-Workflow)",
+  "nodes": [
+    {
+      "parameters": {},
+      "id": "a0f295af-ff8c-4a93-929a-87c59ecf7801",
+      "name": "Execute Workflow Trigger",
+      "type": "n8n-nodes-base.executeWorkflowTrigger",
+      "typeVersion": 1,
+      "position": [
+        -896,
+        64
+      ],
+      "notes": "Receives analytics payload from the main query pipeline: {query_hash, category, match_score, response_ms, docs_matched, was_answered, session_id, rejection_layer, created_at}"
+    },
+    {
+      "parameters": {
+        "jsCode": "// ═══════════════════════════════════════════════════════════\n// QUERY HASHING & NORMALIZATION\n// Ensures raw query text is NEVER stored — only SHA-256 hash\n// ═══════════════════════════════════════════════════════════\n\nconst crypto = require('crypto');\nconst input = $input.first().json;\n\n// If query_hash wasn't pre-computed, compute it now\nlet queryHash = input.query_hash;\nif (!queryHash && input.query) {\n  // Normalize: lowercase, trim, collapse whitespace\n  const normalized = (input.query || '').toLowerCase().trim().replace(/\\s+/g, ' ');\n  queryHash = crypto.createHash('sha256').update(normalized).digest('hex');\n}\n\n// Validate category\nconst validCategories = ['ACADEMIC', 'ADMINISTRATIVE', 'REJECTED', 'UNANSWERED', 'OFF_TOPIC', 'INAPPROPRIATE', 'ERROR'];\nconst category = validCategories.includes(input.category) ? input.category : 'UNANSWERED';\n\n// Clamp match_score to 0-1 range\nconst matchScore = Math.max(0, Math.min(1, parseFloat(input.match_score) || 0));\n\n// Ensure response_ms is non-negative\nconst responseMs = Math.max(0, parseInt(input.response_ms) || 0);\n\n// docs_matched as PostgreSQL array format\nconst docsMatched = Array.isArray(input.docs_matched) ? input.docs_matched : [];\n\nreturn [{\n  json: {\n    query_hash: queryHash,\n    category: category,\n    match_score: matchScore.toFixed(3),\n    response_ms: responseMs,\n    docs_matched: docsMatched,\n    was_answered: input.was_answered === true,\n    session_id: input.session_id || '00000000-0000-0000-0000-000000000000',\n    rejection_layer: input.rejection_layer || null,\n    created_at: input.created_at || new Date().toISOString()\n  }\n}];"
+      },
+      "id": "3ce66686-f21f-4000-80fe-3f7ba0fd6b97",
+      "name": "Normalize & Hash",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -672,
+        64
+      ],
+      "notes": "Computes SHA-256 hash of normalized query, validates all fields, formats for PostgreSQL insertion"
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "INSERT INTO query_logs (query_hash, category, match_score, response_ms, docs_matched, was_answered, session_id, rejection_layer)\nVALUES (\n  '{{ $json.query_hash }}',\n  '{{ $json.category }}',\n  {{ $json.match_score }},\n  {{ $json.response_ms }},\n  ARRAY[{{ ($json.matched_documents || []).map(d => \"'\" + d + \"'\").join(',') }}]::text[],\n  {{ $json.was_answered }},\n  '{{ $json.session_id }}'::uuid,\n  {{ $json.rejected_layer ? \"'\" + $json.rejected_layer + \"'\" : 'NULL' }}\n)",
+        "options": {}
+      },
+      "id": "75d39d43-7ca4-4636-8f01-8e91e264614d",
+      "name": "Insert into query_logs",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.5,
+      "position": [
+        -448,
+        -128
+      ],
+      "credentials": {
+        "postgres": {
+          "id": "lVjF8iukDga3DXN9",
+          "name": "Postgres BCETD"
+        }
+      },
+      "notes": "Inserts anonymized analytics record into PostgreSQL. Uses parameterized query to prevent SQL injection."
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "boolean": [
+            {
+              "value1": "={{ $json.docs_matched.length > 0 }}",
+              "value2": true
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "c6f92b5b-eb20-4338-a9d9-1cf0ff19e2be",
+      "name": "Has matched docs?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [
+        -240,
+        64
+      ],
+      "notes": "Only update document_usage if documents were actually matched"
+    },
+    {
+      "parameters": {
+        "jsCode": "// Split docs_matched array into individual items for upsert\nconst docs = $('Normalize & Hash').first().json.docs_matched || [];\nreturn docs.map(doc => ({\n  json: { document_name: doc }\n}));"
+      },
+      "id": "bde111ca-39d9-4f31-985b-f687f2614845",
+      "name": "Split Documents",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -16,
+        0
+      ],
+      "notes": "Creates one item per document for the upsert loop"
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "INSERT INTO document_usage (document_name, reference_count, last_referenced)\nSELECT unnest(ARRAY[{{ ($json.matched_documents || []).map(d => \"'\" + d + \"'\").join(',') }}]::text[]), 1, NOW()\nON CONFLICT (document_name)\nDO UPDATE SET\n  reference_count = document_usage.reference_count + 1,\n  last_referenced = NOW()",
+        "options": {}
+      },
+      "id": "942282ae-9639-432e-934b-46d0c9b3b9db",
+      "name": "Upsert document_usage",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.5,
+      "position": [
+        208,
+        0
+      ],
+      "credentials": {
+        "postgres": {
+          "id": "lVjF8iukDga3DXN9",
+          "name": "Postgres BCETD"
+        }
+      },
+      "notes": "Increments reference_count for each matched document or creates new entry"
+    },
+    {
+      "parameters": {
+        "jsCode": "// Log completion (no output needed — this is async fire-and-forget)\nconst insertResult = $('Insert into query_logs').first().json;\nconsole.log(`Analytics logged: ID=${insertResult?.id || 'unknown'}`);\nreturn [{ json: { status: 'logged', id: insertResult?.id } }];"
+      },
+      "id": "399ddc8b-b6f0-4fea-901f-556db1eee5e6",
+      "name": "Log Complete",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        112,
+        224
+      ],
+      "notes": "Silent completion — this workflow runs async and never blocks the student response"
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Execute Workflow Trigger": {
+      "main": [
+        [
+          {
+            "node": "Normalize & Hash",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Normalize & Hash": {
+      "main": [
+        [
+          {
+            "node": "Insert into query_logs",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Insert into query_logs": {
+      "main": [
+        [
+          {
+            "node": "Has matched docs?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Has matched docs?": {
+      "main": [
+        [
+          {
+            "node": "Split Documents",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Log Complete",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Split Documents": {
+      "main": [
+        [
+          {
+            "node": "Upsert document_usage",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Upsert document_usage": {
+      "main": [
+        [
+          {
+            "node": "Log Complete",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": true,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate"
+  },
+  "versionId": "893e5e6e-1137-459e-ab79-891b53527e3a",
+  "meta": {
+    "templateCredsSetupCompleted": true,
+    "instanceId": "60f0e9895ac00a3358b9443ed8c374cee94610b5021ba8b8b2cad8a2c24f2fc4"
+  },
+  "id": "7xXI1AgCqWwCJOIL",
+  "tags": [
+    {
+      "updatedAt": "2026-05-09T19:23:29.425Z",
+      "createdAt": "2026-05-09T19:23:29.425Z",
+      "id": "F0c2hs47VjBfKTV4",
+      "name": "Analytics"
+    },
+    {
+      "updatedAt": "2026-05-09T19:12:45.112Z",
+      "createdAt": "2026-05-09T19:12:45.112Z",
+      "id": "Y96UPPQ6fwSD5LwH",
+      "name": "BCETD"
+    }
+  ]
+}

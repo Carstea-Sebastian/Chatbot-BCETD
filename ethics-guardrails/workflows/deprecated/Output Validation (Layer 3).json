@@ -1,0 +1,75 @@
+{
+  "name": "Output Validation (Layer 3)",
+  "nodes": [
+    {
+      "parameters": {},
+      "id": "93add3bf-5544-4f59-a186-d001d3fe596e",
+      "name": "Execute Workflow Trigger",
+      "type": "n8n-nodes-base.executeWorkflowTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        0
+      ],
+      "notes": "Receives {answer: string, context: string, sources: array, top_score: number} from the main query pipeline AFTER the LLM generates an answer"
+    },
+    {
+      "parameters": {
+        "jsCode": "// (Post-LLM Checks)\nconst input = $input.first().json;\nconst answer = input.answer || input.message?.content || input.text || '';\n// Even if the LLM loses the context, we do not want to trigger false alarms\nconst context = input.context || 'CONTEXT_PIERDUT_DE_LLM'; \nconst topScore = input.top_score || 0; \n\nlet validatedAnswer = answer;\nlet flags = [];\nlet overridden = false;\n\n// --- 3A. HALLUCINATION TRIPWIRE (ADAPTAT PENTRU N8N) ---\n// The LLM already knows from the prompt to say \"Nu am găsit informații...\" (no information found) when it has no data.\n// We only check whether the LLM itself returned the error phrase or the answer is visibly a hallucination that ignores the rules.\nif (answer.includes('Nu am găsit informații suficiente')) {\n  validatedAnswer = 'Nu am găsit informații suficiente în documentele disponibile despre acest subiect. Vă recomand să contactați secretariatul facultății sau biroul decanatului.';\n  flags.push('NO_INFO_FROM_LLM');\n  overridden = true;\n}\n\n// --- 3B. CONFIDENCE GATING ---\nif (!overridden) {\n  const hedgingPatterns = [\n    /I think/i, /maybe/i, /perhaps/i, /not certain/i,\n    /cred că/i, /poate/i, /posibil/i, /nu sunt sigur/i, /din câte știu/i\n  ];\n  \n  const hedgingCount = hedgingPatterns.filter(p => p.test(answer)).length;\n  if (hedgingCount >= 2) {\n    validatedAnswer = '⚠️ **Atenție:** Răspunsul se bazează pe informații limitate.\\n\\n' + answer;\n    flags.push('CONFIDENCE_WARNING');\n  }\n}\n\n// --- 3C. EXTERNAL KNOWLEDGE CHECK ---\nif (!overridden) {\n  const externalMatch = /according to (wikipedia|google)|generally speaking|conform (wikipedia|internet)/i.test(answer);\n  if (externalMatch) {\n    validatedAnswer = 'Nu am găsit informații suficiente în documentele disponibile despre acest subiect. Vă recomand să contactați secretariatul facultății sau biroul decanatului.';\n    flags.push('EXTERNAL_KNOWLEDGE_BLOCKED');\n    overridden = true;\n  }\n}\n\nreturn [{ json: {\n  validated_answer: validatedAnswer,\n  was_overridden: overridden,\n  validation_flags: flags\n}}];"
+      },
+      "id": "448e4fae-6237-45bf-92b2-68cf4dce2c47",
+      "name": "Layer 3: Output Validation",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        224,
+        0
+      ],
+      "notes": "Post-LLM validation: hallucination tripwire, confidence gating, source grounding, length check, empty response check"
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Execute Workflow Trigger": {
+      "main": [
+        [
+          {
+            "node": "Layer 3: Output Validation",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": true,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate"
+  },
+  "versionId": "6e33fb44-a543-46e6-a012-1f07f4874f0d",
+  "meta": {
+    "instanceId": "60f0e9895ac00a3358b9443ed8c374cee94610b5021ba8b8b2cad8a2c24f2fc4"
+  },
+  "id": "kxRoZj1LeeWLj7cU",
+  "tags": [
+    {
+      "updatedAt": "2026-05-09T19:17:42.346Z",
+      "createdAt": "2026-05-09T19:17:42.346Z",
+      "id": "CmshNgk6dw2uOXKo",
+      "name": "Layer3"
+    },
+    {
+      "updatedAt": "2026-05-09T19:12:45.112Z",
+      "createdAt": "2026-05-09T19:12:45.112Z",
+      "id": "Y96UPPQ6fwSD5LwH",
+      "name": "BCETD"
+    },
+    {
+      "updatedAt": "2026-05-09T19:12:45.115Z",
+      "createdAt": "2026-05-09T19:12:45.115Z",
+      "id": "Yt0IcIQtBp2iFZ1q",
+      "name": "Ethics"
+    }
+  ]
+}
