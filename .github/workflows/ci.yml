@@ -46,7 +46,6 @@ jobs:
             "ethics-guardrails/adversarial_test_suite.json"
             "ethics-guardrails/GUARDRAILS_DOCUMENTATION.md"
             "analytics/sql/001_initial_schema.sql"
-            "analytics/workflows/workflow_analytics_logging.json"
             "analytics/workflows/workflow_daily_stats.json"
             "analytics/workflows/workflow_analytics_api.json"
             "frontend-python/Dockerfile"
